@@ -44,6 +44,14 @@ if [[ -f $hypr_conf ]] && grep -q 'require("hypr.nov-floating-dock")' "$hypr_con
   fi
 fi
 
+step "Removing the dock's icons from the icon sets"
+for link in "$HOME"/.config/omarchy/icons/*/nov-dock-*.svg.tpl; do
+  [[ -L $link && $(readlink "$link") == "$here/icons/"* ]] || continue
+  rm -- "$link"
+  rmdir --ignore-fail-on-non-empty "$(dirname "$link")"
+done
+command -v omarchy-theme-set-icons >/dev/null && omarchy-theme-set-icons || true
+
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   step "Reloading Hyprland"
   hyprctl reload >/dev/null

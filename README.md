@@ -35,6 +35,7 @@ This works for every way of minimizing: the titlebar button, Super + M and the d
 
 Click the Downloads folder and your latest downloads fan out above it, the newest right above the stack, just like on macOS.
 
+- **Icons in your theme's colors:** the Downloads folder in the dock and PDFs in the stack are drawn like Omarchy's own app icons, in the style of the icon set you use (Papercraft or Arcade) and in the current theme's colors, and they are redrawn with every theme switch. With the Original set, the icon theme's icons are used.
 - Images show a thumbnail. The stack keeps its list current in the background, so it opens at once, even the first time.
 - A click opens a file straight in its default app, as a double-click in the file browser does. Text files open in your default editor (nvim on a stock Omarchy).
 - **Drag a file out** of the stack and drop it into any app that takes files, such as a chat (WhatsApp, Signal), a mail or the file browser, just as from the file browser. The file is copied, never moved, and the stack closes once you drop it.
@@ -158,6 +159,7 @@ The built-in Omarchy dock comes back once nov.dock is removed. The only state no
 | Path | What |
 |---|---|
 | `manifest.json`, `*.qml`, `DockModel.js`, `i18n/` | The shell plugin (dock, app grid, Downloads stack, bar widget, `GenieOverlay.qml` for the minimize animation, `FocusGlow.qml` for the Alt + Tab glow, `ExposeOverlay.qml` for Exposé) |
+| `icons/` | Templates for the Downloads folder and PDF icons, one folder per Omarchy icon set. `install.sh` links them into `~/.config/omarchy/icons/<set>/`, and Omarchy draws them in the theme's colors |
 | `shaders/` | The genie effect's vertex and fragment shaders, with the compiled `.qsb` files the dock loads. `build.sh` recompiles them with Qt's `qsb`; only needed after editing them |
 | `desktop.py` | Helper for window state, borders, downloads and new windows |
 | `native/` | The Hyprland plugin (C++): edge snapping, Super + click on the dock, the Alt + Tab and screensaver fixes. Build with `make`, test with `make test` |

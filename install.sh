@@ -82,6 +82,19 @@ if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl plugin list 2>/dev/null | grep -q "nov-floating-snap" || hyprctl plugin load "$so" >/dev/null
 fi
 
+step "Linking the dock's icons into the icon sets"
+# The Downloads folder and PDF icons are drawn like Omarchy's app icons: each
+# set's template in the theme's colors, redrawn on every theme switch. A link
+# per icon into the user's sets lays them over the built-in sets of that name.
+for set_dir in "$here"/icons/*/; do
+  set_name=$(basename "$set_dir")
+  mkdir -p "$HOME/.config/omarchy/icons/$set_name"
+  for template in "$set_dir"*.svg.tpl; do
+    ln -sfn "$template" "$HOME/.config/omarchy/icons/$set_name/$(basename "$template")"
+  done
+done
+command -v omarchy-theme-set-icons >/dev/null && omarchy-theme-set-icons || true
+
 step "Enabling the shell plugin"
 if command -v omarchy-plugin-enable >/dev/null; then
   if jq -e '(.plugins // []) | any(.id == "nov.dock")' "$HOME/.config/omarchy/shell.json" >/dev/null 2>&1; then

@@ -80,6 +80,13 @@ Item {
       readonly property real p: root.stepProgress(index)
       readonly property bool hovered: mouse.containsMouse
       readonly property string iconName: isFolder ? "folder-download" : (file.icon || "text-x-generic")
+      // The icon set draws the Downloads folder and PDFs in the theme's
+      // colors; other files, and sets without those, use the icon theme's.
+      readonly property var iconNames: isFolder ? ["nov-dock-downloads", "folder-download", "folder"]
+        : iconName === "application-pdf" ? ["nov-dock-pdf", "application-pdf", "text-x-generic"]
+        : [iconName, "text-x-generic"]
+      readonly property string iconUrl: root.dock && root.dock.appLibrary ? String(root.dock.appLibrary.iconSource(iconNames))
+        : (Quickshell.iconPath(iconName, true) || Quickshell.iconPath(isFolder ? "folder" : "text-x-generic", true))
       readonly property bool thumbnail: !isFolder && String(file.icon).indexOf("image-") === 0
 
       // Laid out from the stack outward; the arc bends away from the labels.
@@ -143,7 +150,7 @@ Item {
         Image {
           anchors.fill: parent
           visible: !thumb.visible
-          source: Quickshell.iconPath(step.iconName, true) || Quickshell.iconPath(step.isFolder ? "folder" : "text-x-generic", true)
+          source: step.iconUrl
           sourceSize: Qt.size(iconBox.decodeSize, iconBox.decodeSize)
           fillMode: Image.PreserveAspectFit
           // Theme icons load on the GUI thread: Quickshell's icon provider
@@ -193,7 +200,7 @@ Item {
         Drag.supportedActions: Qt.CopyAction
         Drag.proposedAction: Qt.CopyAction
         Drag.mimeData: step.isFolder ? ({}) : ({ "text/uri-list": step.file.uri + "\r\n", "text/plain": step.file.path })
-        Drag.imageSource: step.isFolder ? "" : (step.thumbnail ? step.file.uri : Quickshell.iconPath(step.iconName, true))
+        Drag.imageSource: step.isFolder ? "" : (step.thumbnail ? step.file.uri : step.iconUrl)
         Drag.imageSourceSize: Qt.size(root.iconSize * 1.5, root.iconSize * 1.5)
         Drag.hotSpot: Qt.point(root.iconSize * 0.75, root.iconSize * 0.75)
         Drag.active: mouse.drag.active

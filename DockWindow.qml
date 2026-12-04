@@ -614,11 +614,15 @@ PanelWindow {
         }
         DockSeparator { visible: minimizedRepeater.count === 0 }
         Image {
+          id: downloadsIcon
           x: window.leftInset + window.iconInset
           y: window.topInset + window.iconInset
           width: window.iconSize; height: window.iconSize
           sourceSize: Qt.size(width * 2, height * 2)
-          source: Quickshell.iconPath("folder-download", true)
+          // The icon set's Downloads folder, drawn in the theme's colors, or
+          // the icon theme's where the set has none (the Original set).
+          source: window.dock && window.dock.appLibrary ? window.dock.appLibrary.iconSource(["nov-dock-downloads", "folder-download"])
+            : Quickshell.iconPath("folder-download", true)
           fillMode: Image.PreserveAspectFit
           scale: downloadsSlot.hovered || window.downloadsOpen ? 1.15 : 1
           Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
@@ -630,7 +634,7 @@ PanelWindow {
           text: "↓"
           font.pixelSize: window.iconSize * 0.55
           color: Commons.Color.bar.text
-          visible: !Quickshell.iconPath("folder-download", true)
+          visible: String(downloadsIcon.source) === ""
         }
       }
     }
