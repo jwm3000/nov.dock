@@ -250,3 +250,13 @@ end
 if file then
   hl.layer_rule({ match = { namespace = "^nov-dock-" }, no_anim = true, animation = "none" })
 end
+
+-- Super+Alt+D turns the dock off, and back on as it was before (always, until
+-- the first app, or only at the screen edge). It is Omarchy's own dock
+-- visibility setting, so the bar menu and `omarchy dock` see the same.
+do
+  local helper = (os.getenv("HOME") or "") .. "/.config/omarchy/plugins/nov.dock/desktop.py"
+  hl.bind("SUPER + ALT + D", function()
+    hl.exec_cmd("python3 " .. helper .. " toggle-dock")
+  end, { description = "Turn the dock on or off" })
+end

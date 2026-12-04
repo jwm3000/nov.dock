@@ -65,7 +65,10 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  // Only on floating workspaces: tiled ones have no dock. Super+S's
+  // scratchpad (any special workspace) over this screen hides it too.
+  readonly property bool specialShown: !!dock && !!monitor && dock.specialShownOn(monitor.name)
+  readonly property bool present: !!dock && dock.visibility !== "off" && floating && !specialShown
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the

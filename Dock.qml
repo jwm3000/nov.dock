@@ -862,6 +862,34 @@ Item {
   property int modeProcWorkspace: -1
   property int modeProcGeneration: 0
 
+  // The special workspace each screen shows, by monitor name. The minimized
+  // windows' one is never shown.
+  property var specialByMonitor: ({})
+  function setSpecial(monitorName, workspaceName) {
+    var next = Object.assign({}, root.specialByMonitor)
+    if (workspaceName) next[monitorName] = workspaceName
+    else delete next[monitorName]
+    root.specialByMonitor = next
+  }
+  function specialShownOn(monitorName) {
+    return !!root.specialByMonitor[String(monitorName || "")]
+  }
+  Process {
+    id: specialProc
+    command: ["hyprctl", "monitors", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var next = {}
+          JSON.parse(text).forEach(function(monitor) {
+            if (monitor.specialWorkspace && monitor.specialWorkspace.name) next[monitor.name] = monitor.specialWorkspace.name
+          })
+          root.specialByMonitor = next
+        } catch (error) {}
+      }
+    }
+  }
+
   function isFloating(workspaceId) {
     return root.modes[workspaceId] === "floating"
   }
@@ -903,6 +931,7 @@ Item {
     refreshDownloads()
     reportSnapReserve()
     reserveRetry.restart()
+    specialProc.running = true
     Util.execDetached("omarchy-dock sync-glass")
   }
 
@@ -936,6 +965,14 @@ Item {
       // Exposé belongs to the workspace it shows: switching workspaces or
       // screens (also halfway through a swipe) closes it.
       if ((name === "workspacev2" || name === "focusedmonv2") && root.exposeAnyOpen()) root.closeExpose()
+      // A special workspace (Super+S's scratchpad) shown over a screen hides
+      // that screen's dock; an empty name means it was closed again.
+      if (name === "activespecial") {
+        var special = String(event.data || "")
+        var comma = special.lastIndexOf(",")
+        if (comma >= 0) root.setSpecial(special.slice(comma + 1), special.slice(0, comma))
+        return
+      }
       if (name === "custom") {
         var data = String(event.data || "")
         if (data.indexOf("nov-expose>") === 0) root.exposeGesture(data.slice(11))

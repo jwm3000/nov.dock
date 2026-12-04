@@ -110,6 +110,24 @@ def control(action, address):
         raise ValueError("Unknown action")
 
 
+VISIBILITY_BEFORE_OFF_FILE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "nov-dock/visibility-before-off"
+
+
+def toggle_dock():
+    """Turn the dock off, or back on as it was before (Super+Alt+D)."""
+    current = run("omarchy-dock", "visibility").strip()
+    if current != "off":
+        VISIBILITY_BEFORE_OFF_FILE.parent.mkdir(parents=True, exist_ok=True)
+        VISIBILITY_BEFORE_OFF_FILE.write_text(current + "\n")
+        run("omarchy-dock", "visibility", "off")
+        return
+    try:
+        before = VISIBILITY_BEFORE_OFF_FILE.read_text().strip()
+    except OSError:
+        before = ""
+    run("omarchy-dock", "visibility", before if before in ("always", "first-app", "hidden") else "always")
+
+
 def downloads(directory=None, limit=8):
     path = Path(directory or run("xdg-user-dir", "DOWNLOAD")).expanduser().absolute()
     def entries():
@@ -196,6 +214,8 @@ def main():
         toggle_borders()
     elif command == "apply-borders":
         apply_borders(args[0] if args else None)
+    elif command == "toggle-dock":
+        toggle_dock()
     elif command == "new-window":
         new_window(args[0])
     else:
