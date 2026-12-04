@@ -11,7 +11,10 @@
 #include <hyprland/src/config/values/types/FloatValue.hpp>
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/config/values/types/StringValue.hpp>
-#include <hyprland/src/desktop/view/Window.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/window/WindowFullscreenPolicy.hpp>
+#include <hyprland/src/layout/target/WindowTarget.hpp>
+#include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/ViewState.hpp>
 #include <hyprland/src/desktop/state/LayerState.hpp>
@@ -270,10 +273,10 @@ namespace {
 
         for (const auto& record : records) {
             const auto window = record.window.lock();
-            if (!Desktop::View::validMapped(window) || !window->m_target || !window->m_target->floating())
+            if (!Desktop::View::validMapped(window) || !window->windowTarget() || !window->windowTarget()->floating())
                 continue;
 
-            const auto target = window->m_target;
+            const auto target = window->windowTarget();
             if (record.zone == Zone::Maximize) {
                 if (!Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED))
                     continue;
@@ -334,14 +337,14 @@ namespace {
             return std::nullopt;
 
         const auto workspace = activeWorkspace(monitor);
-        if (!workspace || !workspace->m_space)
+        if (!workspace || !workspace->space())
             return std::nullopt;
 
         const bool   gapsEnabled       = false;
         // The floating work area keeps reserved regions (for example the bar)
         // but does not inset the monitor by gaps_out. Maximize fills it, like
         // Hyprland's own maximize; the halves also leave the dock visible.
-        const CBox   floatingArea      = workspace->m_space->workArea(true);
+        const CBox   floatingArea      = workspace->space()->workArea(true);
         const CBox   workArea          = zone == Zone::Maximize ? floatingArea
                                                                 : toBox(AeroSnap::insetForDock(toRect(floatingArea), state->config.dockEdge->value(),
                                                                                                state->config.dockReserve->value()));
@@ -433,10 +436,10 @@ namespace {
             return {.passEvent = true, .success = false, .error = "Floating Mode is not active"};
 
         const auto window = focusedWindow();
-        if (!Desktop::View::validMapped(window) || !window->m_target || !window->m_target->floating())
+        if (!Desktop::View::validMapped(window) || !window->windowTarget() || !window->windowTarget()->floating())
             return {.success = false, .error = "No focused floating window"};
 
-        const auto target = window->m_target;
+        const auto target = window->windowTarget();
         if (direction == "restore") {
             const auto record = recordFor(window);
             if (!record)
@@ -591,7 +594,7 @@ namespace {
         const auto monitorBox = monitor->logicalBox();
         // The space a top bar reserves: the maximize zone begins below it.
         const auto workspace = activeWorkspace(monitor);
-        const double topInset = workspace && workspace->m_space ? std::max(0.0, workspace->m_space->workArea(true).y - monitorBox.y) : 0.0;
+        const double topInset = workspace && workspace->space() ? std::max(0.0, workspace->space()->workArea(true).y - monitorBox.y) : 0.0;
         const auto zone = AeroSnap::dockZoneAt({cursor.x, cursor.y}, toRect(monitorBox), state->config.edgeThreshold->value(), topInset);
         const auto placement = placementFor(target, monitor, zone);
         if (!placement) {
@@ -608,7 +611,7 @@ namespace {
     // is large, but its input region is only the strip of icons and menus.
     bool dockAcceptsPointerAt(const Vector2D cursor) {
         for (const auto& layer : Desktop::layerState()->layers()) {
-            if (!layer || !layer->m_mapped || layer->m_namespace != "omarchy-dock")
+            if (!layer || !layer->mapped() || layer->m_namespace != "omarchy-dock")
                 continue;
             const CBox& geometry = layer->m_geometry;
             if (!geometry.containsPoint(cursor))
@@ -653,7 +656,7 @@ namespace {
             info.cancelled        = true;
             return true;
         }
-        if (!(g_pInputManager->getModsFromAllKBs() & HL_MODIFIER_META))
+        if (!(g_pInputManager->getModsFromAllKBs() & Input::HL_MODIFIER_META))
             return false;
         const Vector2D cursor = g_pInputManager->getMouseCoordsInternal();
         if (!dockAcceptsPointerAt(cursor))
@@ -675,7 +678,7 @@ namespace {
             return;
         // An earlier build switched this off for windows under a maximized
         // one; give it back as they are used.
-        window->m_allowedOverFullscreen = true;
+        window->fullscreenPolicy().setAllowedOverFullscreen(true);
         const auto workspace = window->m_workspace;
         if (!workspace || !Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED))
             return;
@@ -685,7 +688,7 @@ namespace {
         bool       changed = false;
         for (auto it = windows.rbegin(); it != windows.rend(); ++it) {
             const auto& other = *it;
-            if (!other || other == window || !other->m_isMapped || other->m_workspace != workspace || other->m_pinned)
+            if (!other || other == window || !other->mapped() || other->m_workspace != workspace || (other->m_state & Desktop::View::WINDOW_STATE_PINNED))
                 continue;
             Desktop::windowState()->lower(other);
             changed = true;
@@ -709,7 +712,7 @@ namespace {
         const auto maximized = Fullscreen::controller()->getFullscreenWindow(workspace);
         // Only where windows float (a floating workspace): a maximized tiled
         // window keeps Hyprland's behaviour.
-        if (!maximized || maximized == window || !maximized->m_isFloating || !Fullscreen::controller()->isFullscreen(maximized, Fullscreen::FSMODE_MAXIMIZED))
+        if (!maximized || maximized == window || !maximized->isFloating() || !Fullscreen::controller()->isFullscreen(maximized, Fullscreen::FSMODE_MAXIMIZED))
             return;
         const PHLWINDOWREF opened = window;
         const PHLWINDOWREF keep   = maximized;
@@ -722,7 +725,7 @@ namespace {
                 Fullscreen::controller()->setFullscreenMode(w, Fullscreen::FSMODE_NONE);
             if (!Fullscreen::controller()->isFullscreen(m, Fullscreen::FSMODE_MAXIMIZED))
                 Fullscreen::controller()->setFullscreenMode(m, Fullscreen::FSMODE_MAXIMIZED);
-            w->m_allowedOverFullscreen = true;
+            w->fullscreenPolicy().setAllowedOverFullscreen(true);
             w->updateFullscreenInputState();
             Animation::Workspace::setFullscreenFloatingFade(w, 1.F);
             Desktop::windowState()->raise(w);
@@ -763,7 +766,7 @@ namespace {
 
     // A fullscreen window on a special workspace (the screensaver opens one
     // per monitor) should fade the monitor's top layers, the bar and the dock,
-    // out of sight. Hyprland 0.56 re-derives that fade from the monitor's
+    // out of sight. Hyprland re-derives that fade from the monitor's
     // regular workspace on focus and workspace changes elsewhere, so with two
     // monitors the laptop's bar comes back over its screensaver. Each frame, a
     // monitor showing a special workspace with a real fullscreen window gets
@@ -779,10 +782,10 @@ namespace {
             return;
         bool drifted = false;
         for (const auto& layer : Desktop::layerState()->layers()) {
-            if (!layer || !layer->m_mapped || layer->m_layer != 2 /* top */ || layer->m_monitor.lock() != monitor)
+            if (!layer || !layer->mapped() || layer->m_layer != 2 /* top */ || layer->m_monitor.lock() != monitor)
                 continue;
-            if (layer->m_aboveFullscreen || layer->alpha()[Desktop::View::LS_ALPHA_FADE]->goal() > 0.F) {
-                layer->m_aboveFullscreen = false;
+            if ((layer->m_flags & Desktop::View::LAYER_FLAG_ABOVE_FULLSCREEN) || layer->alpha()[Desktop::View::LS_ALPHA_FADE]->goal() > 0.F) {
+                layer->m_flags &= ~Desktop::View::LayerFlags{Desktop::View::LAYER_FLAG_ABOVE_FULLSCREEN};
                 drifted                  = true;
             }
         }
@@ -790,19 +793,24 @@ namespace {
             Animation::Workspace::setFullscreenFadeAnimation(special, Animation::Workspace::ANIMATION_TYPE_IN);
     }
 
-    void onRenderStage(const eRenderStage stageValue) {
+    void onRenderStage(const Event::SRenderStageEvent& event) {
+        const eRenderStage stageValue = event.stage;
         if (!state)
             return;
 
         if (stageValue == RENDER_BEGIN) {
-            keepTopLayersUnderSpecialFullscreen(g_pHyprRenderer->renderData().pMonitor.lock());
+            keepTopLayersUnderSpecialFullscreen(event.monitor);
             return;
         }
 
         if (stageValue != RENDER_POST_WINDOWS || !state->preview)
             return;
 
-        const auto monitor = g_pHyprRenderer->renderData().pMonitor.lock();
+        const auto monitor = event.monitor;
+        if (!event.context)
+            return;
+        auto& ctx  = event.context->get();
+        auto* pass = ctx.m_currentPass ? ctx.m_currentPass : &ctx.m_pass;
         if (!monitor || state->preview->monitor.lock() != monitor)
             return;
 
@@ -830,7 +838,7 @@ namespace {
             borderData.box   = outer;
             borderData.color = borderColor.modifyA(static_cast<float>(borderColor.a) * opacity);
             borderData.round = rounding;
-            g_pHyprRenderer->m_renderPass.add(makeUnique<CRectPassElement>(borderData));
+            pass->add(makeUnique<CRectPassElement>(borderData));
         }
 
         CBox inner{outer.x + border, outer.y + border, outer.w - border * 2, outer.h - border * 2};
@@ -844,7 +852,7 @@ namespace {
         fillData.round = std::max(0, rounding - border);
         fillData.blur  = state->config.previewBlur->value();
         fillData.blurA = 0.48F * opacity;
-        g_pHyprRenderer->m_renderPass.add(makeUnique<CRectPassElement>(fillData));
+        pass->add(makeUnique<CRectPassElement>(fillData));
     }
 
 } // namespace
@@ -920,7 +928,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     state->mouseMoveListener      = Event::bus()->m_events.input.mouse.move.listen([](Vector2D cursor, Event::SCallbackInfo& info) { onMouseMove(cursor, info); });
     state->mouseButtonListener = Event::bus()->m_events.input.mouse.button.listen(
         [](IPointer::SButtonEvent event, Event::SCallbackInfo& info) { onMouseButton(event, info); });
-    state->renderListener         = Event::bus()->m_events.render.stage.listen([](eRenderStage stageValue) { onRenderStage(stageValue); });
+    state->renderListener         = Event::bus()->m_events.render.stage.listen([](Event::SRenderStageEvent event) { onRenderStage(event); });
     state->windowDestroyListener  = Event::bus()->m_events.window.destroy.listen([](PHLWINDOWREF window) {
         if (!state)
             return;
@@ -931,7 +939,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     state->windowOpenListener = Event::bus()->m_events.window.open.listen([](PHLWINDOW window) { onWindowOpen(window); });
     state->windowActiveListener = Event::bus()->m_events.window.active.listen([](PHLWINDOW window, Desktop::eFocusReason) { onWindowActive(window); });
     state->windowFloatingListener = Event::bus()->m_events.window.floating.listen([](PHLWINDOW window) {
-        if (state && Desktop::View::validMapped(window) && window->m_target && !window->m_target->floating())
+        if (state && Desktop::View::validMapped(window) && window->windowTarget() && !window->windowTarget()->floating())
             forgetRestoreBox(window);
     });
     HyprlandAPI::reloadConfig();

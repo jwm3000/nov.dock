@@ -100,7 +100,7 @@ nov.dock also works around a few problems you run into on floating workspaces:
 
   <p align="center"><img src="docs/images/alt-tab.png" alt="Before: another window on top. After Alt+Tab: the maximized window is in front" width="700"></p>
 
-- **Screensaver with two monitors.** Hyprland 0.56 can fade the bar back in on the second monitor, over the fullscreen screensaver. nov.dock keeps the bar and the dock hidden under it on every monitor.
+- **Screensaver with two monitors.** Hyprland can fade the bar back in on the second monitor, over the fullscreen screensaver. nov.dock keeps the bar and the dock hidden under it on every monitor.
 
   <p align="center"><img src="docs/images/screensaver.png" alt="The screensaver covering both monitors completely" width="700"></p>
 
@@ -111,7 +111,7 @@ nov.dock also works around a few problems you run into on floating workspaces:
 
 Requirements:
 
-- Omarchy 4.5 or newer with Hyprland 0.56
+- Omarchy 4.6 or newer with Hyprland 0.57 (v1.8.5 is the last release for Omarchy 4.5 with Hyprland 0.56)
 - The tools to build the native plugin: `base-devel`, `pkgconf` and the Hyprland headers, which ship with the `hyprland` package
 - `python3` with PyGObject (`python-gobject`), `jq` and `gio`, all present on a stock Omarchy
 
