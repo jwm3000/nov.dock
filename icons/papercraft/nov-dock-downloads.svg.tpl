@@ -14,13 +14,13 @@
   <!-- The front panel, taller than the Files icon's so the arrow has room. -->
   <rect x="84" y="170" width="344" height="252" rx="20" fill="{{ icon_shadow }}" transform="translate(0 8)"/>
   <rect x="84" y="170" width="344" height="252" rx="20" fill="url(#front)"/>
-  <!-- The arrow and its tray, in paper with a hard shadow. -->
-  <g fill="{{ icon_shadow }}" transform="translate(0 6)">
+  <!-- A small arrow and its tray, in paper with a hard shadow. -->
+  <g fill="{{ icon_shadow }}" transform="translate(0 5) translate(256 300) scale(.7) translate(-256 -300)">
     <rect x="236" y="204" width="40" height="104" rx="12"/>
     <path d="M192 286Q184 286 189 293L246 360Q256 372 266 360L323 293Q328 286 320 286Z"/>
     <rect x="176" y="378" width="160" height="18" rx="9"/>
   </g>
-  <g fill="{{ icon_paper }}">
+  <g fill="{{ icon_paper }}" transform="translate(256 300) scale(.7) translate(-256 -300)">
     <rect x="236" y="204" width="40" height="104" rx="12"/>
     <path d="M192 286Q184 286 189 293L246 360Q256 372 266 360L323 293Q328 286 320 286Z"/>
     <rect x="176" y="378" width="160" height="18" rx="9"/>

@@ -232,13 +232,11 @@ if file then
 
 end
 
--- Apps that draw their own titlebar (a tab strip or a header bar) get no
--- second one from hyprbars on floating workspaces. The tag tells the dock's
--- Exposé to draw none either.
+-- Photocraft draws its own header. The tag also hides its titlebar in Exposé.
 if file then
   hl.window_rule({
     name = "nov-dock-own-titlebar",
-    match = { class = "^(chromium|google-chrome|ai\\.storyteller\\.photocraft)$" },
+    match = { class = "^ai\\.storyteller\\.photocraft$" },
     tag = "+nov-dock-no-titlebar",
     ["hyprbars:no_bar"] = true,
   })
