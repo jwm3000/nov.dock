@@ -65,11 +65,58 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  // Only on floating workspaces: tiled ones have no dock. Super+S's
-  // scratchpad (any special workspace) over this screen hides it too.
+  // On floating workspaces, and on an empty tiled one, where it is the way to
+  // start something; the first window on a tiled workspace sends it away.
+  // Super+S's scratchpad (any special workspace) over this screen hides it.
   readonly property bool specialShown: !!dock && !!monitor && dock.specialShownOn(monitor.name)
-  readonly property bool present: !!dock && dock.visibility !== "off" && floating && !specialShown
+  readonly property bool switchedOn: !!dock && dock.visibility !== "off"
+  readonly property bool wanted: switchedOn && !specialShown && (floating || (workspaceId >= 1 && !occupied))
+  readonly property bool present: !!dock && (wanted || stowing)
   readonly property bool shown: present && fullscreenMode < 2
+
+  // Turned off (Super+Alt+D), or sent away by a tiled workspace's first
+  // window, the dock slides down past its edge, fading a little as it goes,
+  // and is only unmapped once it is out of sight; it comes back up the same
+  // way. A switch of workspace or the scratchpad shows or hides it at once:
+  // it slides only for a change on the workspace it is already on.
+  property bool stowing: false
+  readonly property real stowDistance: slotSize + gap * 2 + Style.space(16)
+  property real stow: 0
+  property int stowWorkspace: -1
+  property bool stowSpecial: false
+
+  onWantedChanged: {
+    stowMotion.stop()
+    var animate = stowWorkspace === workspaceId && stowSpecial === specialShown && !covered()
+    stowWorkspace = workspaceId
+    stowSpecial = specialShown
+    if (!wanted) {
+      if (!animate || stow >= stowDistance) { stowing = false; stow = stowDistance; return }
+      window.closeMenu()
+      stowing = true
+      stowMotion.to = stowDistance
+      stowMotion.duration = Style.duration(260)
+      stowMotion.easing.type = Easing.InCubic
+      stowMotion.start()
+    } else {
+      stowing = false
+      if (!animate) { stow = 0; return }
+      stowMotion.to = 0
+      stowMotion.duration = Style.duration(340)
+      stowMotion.easing.type = Easing.OutCubic
+      stowMotion.start()
+    }
+  }
+  // A switch that leaves the dock as it was still moves it to the new
+  // workspace, once the switch has settled.
+  onSpecialShownChanged: Qt.callLater(function() { window.stowSpecial = window.specialShown })
+
+  NumberAnimation {
+    id: stowMotion
+    target: window
+    property: "stow"
+    onFinished: if (!window.wanted) window.stowing = false
+  }
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
   // dock stays out on an empty workspace, where it is the way to start
@@ -258,14 +305,22 @@ PanelWindow {
   // marks to point that way.
   readonly property bool submenuBefore: submenu.x < menu.x
 
-  onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
+  onWorkspaceIdChanged: {
+    if (dock) dock.readMode(workspaceId)
+    Qt.callLater(function() { window.stowWorkspace = window.workspaceId })
+  }
   onShownChanged: {
     if (shown) return
     closeMenu()
     endMove()
     window.revealed = false
   }
-  Component.onCompleted: if (dock) dock.readMode(workspaceId)
+  Component.onCompleted: {
+    if (dock) dock.readMode(workspaceId)
+    stowWorkspace = workspaceId
+    stowSpecial = specialShown
+    stow = wanted ? 0 : stowDistance
+  }
 
   function openMenu(item, slot) {
     window.downloadsOpen = false
@@ -494,9 +549,10 @@ PanelWindow {
   Item {
     id: body
 
-    // Dimmed while the dock is being dragged to another edge.
-    opacity: window.movingDock ? 0.45 : 1
-    Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    // Dimmed while the dock is being dragged to another edge, and fading a
+    // little as it slides off when turned off.
+    opacity: (window.movingDock ? 0.45 : 1) * (1 - 0.6 * Math.min(1, window.stow / window.stowDistance))
+    Behavior on opacity { enabled: !stowMotion.running; NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
     // The strip keeps its order in every language, like the bar: drags and
     // drops reckon slots along x from the first app. Only the menu mirrors.
@@ -566,11 +622,12 @@ PanelWindow {
       easing.type: Easing.OutCubic
     }
 
-    x: window.position === "left" ? -tuck
-      : window.position === "right" ? window.width - width + tuck
+    readonly property real slide: tuck + window.stow
+    x: window.position === "left" ? -slide
+      : window.position === "right" ? window.width - width + slide
       : Math.round((window.width - width) / 2)
-    y: window.position === "top" ? -tuck
-      : window.position === "bottom" ? window.height - height + tuck
+    y: window.position === "top" ? -slide
+      : window.position === "bottom" ? window.height - height + slide
       : Math.round((window.height - height) / 2)
 
     HoverHandler {
