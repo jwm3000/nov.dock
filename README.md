@@ -18,6 +18,8 @@ Pinned and running apps sit side by side, with a dot for every open window. The 
 - **Reorder** by dragging icons along the dock.
 - **Sharp icons:** for apps that ship only PNG icons (Steam, for example), the dock and the app grid use the largest one rather than whichever size is found first; scalable SVGs are preferred.
 - **Super + click** on an app icon opens a new window of that app, as Cmd + N does on macOS.
+- **Right-click on an app** lists its windows (minimized ones marked ↗), and offers a new window, *Minimize to dock*, *Keep in Dock* and *Quit*.
+- **Right-click on the apps button** sets the dock's position, the workspace layout, when the dock shows (always, until the first app, or only at the screen edge) and its background (glassy, clear, or auto), as Omarchy's own dock does. The dock can also be dragged by its apps button to another screen edge.
 
 <p align="center"><img src="docs/images/app-grid.png" alt="The app grid, searchable, with drag to the dock" width="420"> &nbsp; <img src="docs/images/super-click.png" alt="Super + click on an app icon opens a new window" width="420"></p>
 
