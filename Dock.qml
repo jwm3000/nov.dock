@@ -542,9 +542,10 @@ Item {
       // unless it is minimized: the dock is then the only way back to it.
       if (toplevel.parent && !minimized) continue
       var entry = root.entryForAppId(toplevel.appId)
+      var webApp = entry ? "" : DockModel.webAppKey(toplevel.appId)
       windows.push({
-        key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : toplevel.appId,
-        hasEntry: !!entry && !entry.noDisplay,
+        key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : (webApp || toplevel.appId),
+        hasEntry: (!!entry && !entry.noDisplay) || !!webApp,
         workspaceId: workspace ? workspace.id : -1,
         minimized: minimized,
         address: toplevels[i].address,
@@ -641,48 +642,98 @@ Item {
   // and otherwise the largest PNG of each name, across the same icon dirs.
   property var sharpIcons: ({})
   property var pendingSharpIcons: ({})
+  // The same index without Omarchy's theme-drawn icons (links into
+  // ~/.local/state/omarchy/current/icons), for the "original icons" setting:
+  // each app's own packaged icon instead.
+  property var originalIcons: ({})
+  property var pendingOriginalIcons: ({})
   Process {
     id: sharpIconScan
     command: ["bash", "-c", [
       'dirs="$HOME/.icons $HOME/.local/share/icons";',
       'IFS=":"; for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs $d/icons"; done; unset IFS;',
-      '{ for base in $dirs; do [[ -d $base ]] && find "$base" \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null; done;',
-      '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null; } |',
-      'awk \'{ file = $0; sub(/.*\\//, "", file); name = file; sub(/\\.[^.]*$/, "", name);',
+      '{ for base in $dirs; do [[ -d $base ]] && find "$base" \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) -printf "%l\\t%p\\n" 2>/dev/null; done;',
+      '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) -printf "%l\\t%p\\n" 2>/dev/null; } |',
+      'awk -F "\\t" \'{ themed = ($1 ~ /\\/omarchy\\/current\\/icons\\//); file = $2; sub(/.*\\//, "", file); name = file; sub(/\\.[^.]*$/, "", name);',
       '  if (file ~ /\\.svg$/) score = 100000;',
-      '  else if (match($0, /\\/[0-9]+x[0-9]+(@[0-9]+x?)?\\//)) { size = substr($0, RSTART + 1, RLENGTH - 2); sub(/x.*/, "", size); score = size + 0; if ($0 ~ /@2x?\\//) score *= 2 }',
+      '  else if (match($2, /\\/[0-9]+x[0-9]+(@[0-9]+x?)?\\//)) { size = substr($2, RSTART + 1, RLENGTH - 2); sub(/x.*/, "", size); score = size + 0; if ($2 ~ /@2x?\\//) score *= 2 }',
       '  else score = 1;',
-      '  if (!(name in best) || score > best[name]) { best[name] = score; path[name] = $0 } }',
-      '  END { for (n in path) print n "\\t" path[n] }\''
+      '  if (!(name in best) || score > best[name]) { best[name] = score; path[name] = $2 }',
+      '  if (!themed && (!(name in obest) || score > obest[name])) { obest[name] = score; opath[name] = $2 } }',
+      '  END { for (n in path) print "S\\t" n "\\t" path[n]; for (n in opath) print "O\\t" n "\\t" opath[n] }\''
     ].join(" ")]
     stdout: SplitParser {
       onRead: function(line) {
-        var tab = line.indexOf("\t")
-        if (tab > 0) root.pendingSharpIcons[line.slice(0, tab)] = line.slice(tab + 1)
+        var parts = line.split("\t")
+        if (parts.length < 3) return
+        var target = parts[0] === "O" ? root.pendingOriginalIcons : root.pendingSharpIcons
+        target[parts[1]] = parts.slice(2).join("\t")
       }
     }
-    onStarted: root.pendingSharpIcons = ({})
-    onExited: root.sharpIcons = root.pendingSharpIcons
+    onStarted: { root.pendingSharpIcons = ({}); root.pendingOriginalIcons = ({}) }
+    onExited: { root.sharpIcons = root.pendingSharpIcons; root.originalIcons = root.pendingOriginalIcons }
   }
   // New apps bring new icons.
   readonly property int appCount: DesktopEntries.applications.values.length
   onAppCountChanged: sharpIconRescan.restart()
   Timer { id: sharpIconRescan; interval: 1500; onTriggered: if (!sharpIconScan.running) sharpIconScan.running = true }
 
+  // Omarchy redraws its own app icons (linked into the user's icon dir) in
+  // place on every theme switch and bumps the app library's theme revision.
+  // Those files keep their path, so the revision goes on their URL to make
+  // the images reload in the new theme's colors instead of staying cached.
+  readonly property int iconThemeRevision: root.appLibrary && root.appLibrary.themeRevision !== undefined ? root.appLibrary.themeRevision : 0
+  readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/"
+  onIconThemeRevisionChanged: sharpIconRescan.restart()
+  // "Original icons" (off by default): the dock shows each app's own icon
+  // instead of the one Omarchy draws in the theme's colors. Set from the
+  // dock's menu, kept as a marker file.
+  readonly property string originalIconsFile: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/nov-dock/original-icons"
+  property bool useOriginalIcons: false
+  FileView {
+    path: root.originalIconsFile
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.useOriginalIcons = true
+    onLoadFailed: root.useOriginalIcons = false
+    onFileChanged: reload()
+  }
+  // A deleted file sends no change to a FileView that failed to load, and
+  // one that loaded may not see the delete either; check now and then.
+  Process {
+    id: originalIconsCheck
+    command: ["test", "-e", root.originalIconsFile]
+    onExited: function(code) { root.useOriginalIcons = code === 0 }
+  }
+  Timer { interval: 1000; repeat: true; running: true; onTriggered: if (!originalIconsCheck.running) originalIconsCheck.running = true }
+  function sharpUrl(path) {
+    return "file://" + path + (path.indexOf(root.userIconsPath) === 0 ? "?theme=" + root.iconThemeRevision : "")
+  }
+
   // An icon name (or path) from a desktop entry, as an image source.
   function iconSource(icon) {
     var value = String(icon || "")
-    var sharp = value && value.charAt(0) !== "/" && value.indexOf("://") < 0 ? root.sharpIcons[value] : ""
-    if (sharp) return "file://" + sharp
+    var plain = value && value.charAt(0) !== "/" && value.indexOf("://") < 0
+    var original = plain && root.useOriginalIcons ? root.originalIcons[value] : ""
+    if (original) return "file://" + original
+    var sharp = plain ? root.sharpIcons[value] : ""
+    if (sharp) return root.sharpUrl(sharp)
     return root.appLibrary ? root.appLibrary.iconSource(value) : Quickshell.iconPath(value, true)
   }
 
   function iconFor(item) {
     var entry = entryFor(item)
-    var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
+    var webApp = entry ? [] : DockModel.webAppIconNames(item ? item.key : "")
+    var candidates = webApp.length > 0 ? webApp : DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
+    if (root.useOriginalIcons) {
+      for (var k = 0; k < candidates.length; k++) {
+        var original = root.originalIcons[candidates[k]]
+        if (original) return "file://" + original
+      }
+    }
     for (var i = 0; i < candidates.length; i++) {
       var sharp = root.sharpIcons[candidates[i]]
-      if (sharp) return "file://" + sharp
+      if (sharp) return root.sharpUrl(sharp)
     }
     if (root.appLibrary) return root.appLibrary.iconSource(candidates)
     for (var j = 0; j < candidates.length; j++) {

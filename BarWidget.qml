@@ -26,7 +26,7 @@ BarWidget {
   function close() { panel.open = false }
   // Flips the border switch at once and runs the change behind it.
   function toggleSetting(action, key) {
-    if (actionProc.running || ["border", "focus-glow", "expose"].indexOf(action) < 0) return
+    if (actionProc.running || ["border", "focus-glow", "expose", "original-icons"].indexOf(action) < 0) return
     actionProc.command = ["python3", root.helper, action]
     var next = Object.assign({}, root.selected)
     next[key] = !next[key]
@@ -148,6 +148,15 @@ BarWidget {
         description: strings.t("focusGlowHint")
         checked: root.selected.focusGlow !== false
         onClicked: root.toggleSetting("focus-glow", "focusGlow")
+      }
+      // Each app's own icon in the dock instead of Omarchy's theme-colored
+      // one; off by default.
+      Toggle {
+        width: parent.width
+        label: strings.t("originalIcons")
+        description: strings.t("originalIconsHint")
+        checked: root.selected.originalIcons === true
+        onClicked: root.toggleSetting("original-icons", "originalIcons")
       }
     }
   }

@@ -18,6 +18,9 @@ BORDERLESS_FILE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/st
 NO_FOCUS_GLOW_FILE = BORDERLESS_FILE.with_name("no-focus-glow")
 # Exposé (three-finger swipe up) is on unless this file exists.
 NO_EXPOSE_FILE = BORDERLESS_FILE.with_name("no-expose")
+# The dock shows each app's own icon instead of Omarchy's theme-colored one
+# while this file exists; off by default.
+ORIGINAL_ICONS_FILE = BORDERLESS_FILE.with_name("original-icons")
 
 
 def run(*args):
@@ -43,7 +46,7 @@ def state(workspace=None):
     active_workspace = active.get("workspace", {}).get("id", -1)
     return {"floating": mode(workspace) == "floating", "address": active.get("address", ""),
             "title": active.get("title", ""), "borderless": borderless(), "focusGlow": not NO_FOCUS_GLOW_FILE.exists(),
-            "expose": not NO_EXPOSE_FILE.exists(),
+            "expose": not NO_EXPOSE_FILE.exists(), "originalIcons": ORIGINAL_ICONS_FILE.exists(),
             "canControl": bool(active.get("floating")) and mode(active_workspace) == "floating"}
 
 
@@ -203,8 +206,9 @@ def main():
         print(json.dumps(state(args[0] if args else None)))
     elif command == "downloads":
         print(json.dumps(downloads()))
-    elif command in ("focus-glow", "expose"):
-        marker = NO_FOCUS_GLOW_FILE if command == "focus-glow" else NO_EXPOSE_FILE
+    elif command in ("focus-glow", "expose", "original-icons"):
+        marker = {"focus-glow": NO_FOCUS_GLOW_FILE, "expose": NO_EXPOSE_FILE,
+                  "original-icons": ORIGINAL_ICONS_FILE}[command]
         if marker.exists():
             marker.unlink()
         else:

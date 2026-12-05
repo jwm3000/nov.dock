@@ -113,6 +113,33 @@ function webAppEntryId(appId, entries) {
   return ""
 }
 
+// A web app opened without a launcher of its own, such as ChatGPT from
+// Super + Shift + A, has no entry to claim it. Its windows still get a slot,
+// keyed by the address the window is named after, without the browser
+// profile it opened in (chrome-chatgpt.com__-Profile_6 → chrome-chatgpt.com__).
+function webAppKey(appId) {
+  var id = String(appId || "")
+  var end = id.indexOf("__")
+  if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
+  return id.slice(0, end + 2)
+}
+
+// Icon names for such a web app: its site's name (chatgpt for chatgpt.com,
+// www and app prefixes left off), then the whole host, then a browser icon.
+function webAppIconNames(appId) {
+  var key = webAppKey(appId)
+  if (!key) return []
+  var host = key.slice("chrome-".length, -2).split("_")[0].toLowerCase()
+  var labels = host.split(".").filter(function(label) { return label.length > 0 })
+  while (labels.length > 2 && ["www", "app", "web", "m"].indexOf(labels[0]) >= 0) labels.shift()
+  var names = []
+  if (labels.length >= 2) names.push(labels[labels.length - 2])
+  else if (labels.length === 1) names.push(labels[0])
+  if (host) names.push(host, host.replace(/\./g, "-"))
+  names.push("web-browser", "google-chrome", "chromium")
+  return names.filter(function(name, i) { return names.indexOf(name) === i })
+}
+
 // Icon names to try for a dock slot in order, matching the titlebars plugin:
 // the claiming entry's icon if it has one, else the window's app id, and for
 // unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
