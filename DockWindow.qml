@@ -863,21 +863,22 @@ PanelWindow {
     return Qt.rect(globalRect.x - window.screen.x, globalRect.y - window.screen.y, globalRect.width, globalRect.height)
   }
 
-  function genieMinimize(toplevel, address, globalRect) {
+  // titlebar: hyprbars' titlebar to draw over the window's copy, or null.
+  function genieMinimize(toplevel, address, globalRect, titlebar) {
     if (!window.shown) return
     window.revealed = true
     window.genieAddress = address
-    genie.play(toplevel, window.toScreen(globalRect), function() { return window.minimizedSlotRect(address) }, false, function() {
+    genie.play(toplevel, window.toScreen(globalRect), function() { return window.minimizedSlotRect(address) }, false, titlebar, function() {
       window.genieAddress = ""
       if (window.autohide) hideTimer.restart()
     })
   }
 
-  function genieRestore(toplevel, address, globalRect, done) {
+  function genieRestore(toplevel, address, globalRect, done, titlebar) {
     if (!window.shown) { done(); return }
     window.genieAddress = address
     var slotRect = window.minimizedSlotRect(address)
-    genie.play(toplevel, window.toScreen(globalRect), function() { return slotRect }, true, function() {
+    genie.play(toplevel, window.toScreen(globalRect), function() { return slotRect }, true, titlebar, function() {
       window.genieAddress = ""
       done()
     })

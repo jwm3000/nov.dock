@@ -127,13 +127,18 @@ Item {
     root.geometryRequests.push({ address: root.bareAddress(address), callback: callback })
     if (!geometryProc.running) geometryProc.running = true
   }
+  // Along with the window's rectangle (its content, without the titlebar)
+  // comes what the genie needs to draw hyprbars' titlebar over its copy:
+  // the window's title, tags and workspace, and the titlebar's look.
   Process {
     id: geometryProc
-    command: ["hyprctl", "clients", "-j"]
+    command: ["hyprctl", "--batch", "-j", "clients; getoption plugin:hyprbars:bar_height; getoption plugin:hyprbars:bar_color; getoption plugin:hyprbars:col.text; getoption plugin:hyprbars:bar_text_size"]
     stdout: StdioCollector {
       onStreamFinished: {
+        var parts = String(text || "").split(/\n\s*\n/).filter(function(part) { return part.trim().length > 0 })
         var clients = []
-        try { clients = JSON.parse(text) } catch (error) {}
+        try { clients = JSON.parse(parts[0]) } catch (error) {}
+        var style = root.parseTitlebar(parts.slice(1, 5).map(function(part) { return part.replace(/\n/g, "") }))
         var requests = root.geometryRequests
         root.geometryRequests = []
         for (var i = 0; i < requests.length; i++) {
@@ -141,12 +146,38 @@ Item {
           for (var j = 0; j < clients.length; j++) {
             if (root.bareAddress(clients[j].address) === requests[i].address) { found = clients[j]; break }
           }
-          requests[i].callback(found && found.at && found.size
-            ? Qt.rect(found.at[0], found.at[1], found.size[0], found.size[1]) : null)
+          if (!found || !found.at || !found.size) { requests[i].callback(null, null); continue }
+          requests[i].callback(Qt.rect(found.at[0], found.at[1], found.size[0], found.size[1]), {
+            title: String(found.title || found.class || ""),
+            tags: (found.tags || []).map(function(tag) { return String(tag).replace(/\*$/, "") }),
+            style: style
+          })
         }
       }
     }
     onExited: if (root.geometryRequests.length > 0) Qt.callLater(function() { geometryProc.running = true })
+  }
+
+  // hyprbars' titlebar over a window on the given workspace, as the genie
+  // draws it: only floating workspaces have titlebars, and not on windows
+  // with a rule against one (apps with their own, Spotifast in Winamp mode).
+  function genieTitlebar(info, workspaceId) {
+    if (!info || !info.style || !(info.style.height > 0) || !root.isFloating(workspaceId)) return null
+    if (info.tags.indexOf("nov-dock-no-titlebar") >= 0 || info.tags.indexOf("spotifast-winamp") >= 0) return null
+    return { height: info.style.height, style: info.style, title: info.title }
+  }
+  // The workspace a minimized window came from, as the minimize script tags it.
+  function minimizedFrom(info) {
+    var tags = info ? info.tags : []
+    for (var i = 0; i < tags.length; i++) {
+      var match = /^omarchy-minimized-from-(\d+)$/.exec(tags[i])
+      if (match) return parseInt(match[1])
+    }
+    return -1
+  }
+  function activeWorkspaceId() {
+    var monitor = Hyprland.focusedMonitor
+    return monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
   }
 
   // Exposé: the windows of the focused monitor's workspace, side by side, on
@@ -367,11 +398,13 @@ Item {
     var order = root.minimizedOrder.filter(function(other) { return other !== address })
     order.push(address)
     root.minimizedOrder = order
-    root.clientGeometry(address, function(rect) {
+    root.clientGeometry(address, function(rect, info) {
       var window = root.minimizedFor(address)
       if (!rect || !window) return
+      var from = root.minimizedFrom(info)
+      var titlebar = root.genieTitlebar(info, from >= 1 ? from : root.activeWorkspaceId())
       var dock = root.dockAt(rect.x + rect.width / 2, rect.y + rect.height / 2)
-      if (dock) dock.genieMinimize(window.toplevel, address, rect)
+      if (dock) dock.genieMinimize(window.toplevel, address, rect, titlebar)
     })
   }
 
@@ -823,10 +856,12 @@ Item {
       var minimizedWindow = root.minimizedFor(bare)
       var dock = root.focusedDock()
       if (minimizedWindow && dock) {
-        root.clientGeometry(bare, function(rect) {
+        root.clientGeometry(bare, function(rect, info) {
           var again = Object.assign({}, window, { genieDone: true })
           if (!rect) { root.bringForward(again); return }
-          dock.genieRestore(minimizedWindow.toplevel, bare, rect, function() { root.bringForward(again) })
+          // It comes back to the workspace in front of the user.
+          var titlebar = root.genieTitlebar(info, root.activeWorkspaceId())
+          dock.genieRestore(minimizedWindow.toplevel, bare, rect, function() { root.bringForward(again) }, titlebar)
         })
         return
       }

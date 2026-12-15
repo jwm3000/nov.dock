@@ -16,8 +16,12 @@ PanelWindow {
 
   // "bottom", "top", "left" or "right": where the dock sits.
   property string edge: "bottom"
-  // Window and slot rectangles in this screen's coordinates.
+  // Window and slot rectangles in this screen's coordinates; the window's
+  // includes hyprbars' titlebar, where it has one.
   property rect from: Qt.rect(0, 0, 0, 0)
+  // { height, style, title }: the titlebar drawn over the copy, or null.
+  property var titlebar: null
+  readonly property real barHeight: titlebar ? titlebar.height : 0
   property var targetFn: null
   property var source: null
   // 0 = window, 1 = in the slot.
@@ -36,10 +40,13 @@ PanelWindow {
 
   // Minimize: window -> slot. Restore: slot -> window. done() runs when the
   // animation is over (restore uses it to bring the real window back).
-  function play(toplevel, windowRect, slotFn, reverse, done) {
+  // windowRect is the window's content; a titlebar goes on top of it.
+  function play(toplevel, windowRect, slotFn, reverse, titlebar, done) {
     anim.stop()
     root.source = toplevel
-    root.from = windowRect
+    var bar = titlebar && titlebar.height > 0 ? titlebar.height : 0
+    root.titlebar = bar > 0 ? titlebar : null
+    root.from = Qt.rect(windowRect.x, windowRect.y - bar, windowRect.width, windowRect.height + bar)
     root.targetFn = slotFn
     root.finished = done || null
     root.progress = reverse ? 1 : 0
@@ -79,21 +86,36 @@ PanelWindow {
     onFinished: root.end()
   }
 
-  // The snapshot itself is never drawn, only sampled by the mesh.
-  ScreencopyView {
-    id: shot
+  // The snapshot itself is never drawn, only sampled by the mesh: the
+  // window's content, and hyprbars' titlebar over it, which a screen copy of
+  // the window leaves out.
+  Item {
+    id: snapshot
     x: 0; y: 0
     width: Math.max(1, root.from.width)
     height: Math.max(1, root.from.height)
-    captureSource: root.running ? root.source : null
-    live: false
-    onHasContentChanged: if (hasContent) root.begin()
+    WindowTitlebar {
+      width: parent.width
+      height: root.barHeight
+      visible: root.barHeight > 0
+      style: root.titlebar ? root.titlebar.style : ({ height: 0, color: "#353b44", text: "#d2d7da", textSize: 12 })
+      title: root.titlebar ? root.titlebar.title : ""
+    }
+    ScreencopyView {
+      id: shot
+      x: 0; y: root.barHeight
+      width: parent.width
+      height: Math.max(1, parent.height - root.barHeight)
+      captureSource: root.running ? root.source : null
+      live: false
+      onHasContentChanged: if (hasContent) root.begin()
+    }
   }
 
   // Mipmapped, so the window stays clean as it shrinks toward the slot.
   ShaderEffectSource {
     id: texture
-    sourceItem: shot
+    sourceItem: snapshot
     hideSource: true
     live: true
     smooth: true
@@ -138,7 +160,7 @@ PanelWindow {
   // the slot, which still shows where the window went.
   ShaderEffectSource {
     visible: root.running && genie.status === ShaderEffect.Error
-    sourceItem: shot
+    sourceItem: snapshot
     smooth: true
     readonly property real eased: root.progress * root.progress * (3 - 2 * root.progress)
     x: root.from.x + (root.target.x - root.from.x) * eased

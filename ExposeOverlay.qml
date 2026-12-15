@@ -542,50 +542,19 @@ PanelWindow {
         acceleration: PointDirection { xVariation: 40; yVariation: 40 }
       }
 
-      // The titlebar, as hyprbars draws it with the current theme.
-      Rectangle {
+      // The titlebar, as hyprbars draws it with the current theme; its
+      // buttons give way to Exposé's X.
+      WindowTitlebar {
         id: titlebarItem
         width: parent.width
         height: tile.bar * tile.shrink
         visible: tile.bar > 0
-        color: root.titlebar.color
-        Text {
-          // Clear of hyprbars' buttons and of the X on the corner.
-          readonly property real buttonsRoom: Math.max(closeButton.size / 2 + Style.space(8), (3 * 20 + 2 * 8 + 16) * tile.shrink)
-          x: 10 * tile.shrink
-          width: Math.max(0, parent.width - x - buttonsRoom)
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: tile.win ? tile.win.title : ""
-          elide: Text.ElideRight
-          color: root.titlebar.text
-          font.family: "monospace"
-          font.pixelSize: Math.max(1, root.titlebar.textSize * tile.shrink)
-          visible: font.pixelSize >= 6
-        }
-        // hyprbars' own buttons (− □ ×), where the window has them, so the
-        // copy matches the window; they give way to Exposé's X.
-        Row {
-          anchors.right: parent.right
-          anchors.rightMargin: 10 * tile.shrink
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: 8 * tile.shrink
-          opacity: 1 - Math.min(1, root.progress * 2.5)
-          visible: opacity > 0
-          Repeater {
-            model: ["−", "□", "×"]
-            delegate: Text {
-              required property string modelData
-              width: 20 * tile.shrink
-              horizontalAlignment: Text.AlignHCenter
-              textFormat: Text.PlainText
-              text: modelData
-              color: root.titlebar.text
-              font.family: "monospace"
-              font.pixelSize: Math.max(1, root.titlebar.textSize * tile.shrink)
-            }
-          }
-        }
+        style: root.titlebar
+        title: tile.win ? tile.win.title : ""
+        shrink: tile.shrink
+        // Clear of the X on the corner.
+        minButtonsRoom: closeButton.size / 2 + Style.space(8)
+        buttonsOpacity: 1 - Math.min(1, root.progress * 2.5)
       }
 
       ScreencopyView {
