@@ -131,6 +131,80 @@ def toggle_dock():
     run("omarchy-dock", "visibility", before if before in ("always", "first-app", "hidden") else "always")
 
 
+# The Downloads stack draws each file with the icon set's nov-dock-<kind>
+# icon, in the theme's colors (see icons/build.py).
+FILE_KINDS = {
+    "text": "txt text log nfo md markdown rst org adoc asciidoc tex srt vtt sub ass readme me",
+    "code": "c h cc cpp cxx hpp hh hxx cs java kt kts scala go rs swift m mm py pyw rb php pl pm lua "
+            "js mjs cjs jsx ts tsx vue svelte html htm xhtml css scss sass less qml dart zig nim hs elm "
+            "ex exs erl clj cljs lisp el vim r jl sql diff patch asm s cmake mk makefile gradle",
+    "data": "json jsonc json5 xml yaml yml toml ini cfg conf env properties plist ics vcf ldif lock",
+    "document": "doc docx docm dot dotx odt ott rtf pages wpd abw epub mobi azw azw3 fb2 djvu xps oxps",
+    "spreadsheet": "xls xlsx xlsm xlsb xltx ods ots csv tsv numbers",
+    "presentation": "ppt pptx pptm pps ppsx pot potx odp otp key",
+    "image": "png jpg jpeg jpe jfif gif webp avif heic heif jxl bmp tif tiff ico icns svg svgz psd xcf "
+             "kra ora raw cr2 cr3 nef arw dng orf rw2 raf exr hdr tga",
+    "audio": "mp3 flac ogg oga opus wav wave aac m4a m4b wma aif aiff alac ape mid midi mka",
+    "video": "mp4 m4v mkv webm mov avi wmv flv mpg mpeg mpe m2ts mts ts3 3gp ogv vob",
+    "archive": "zip tar gz tgz bz2 tbz tbz2 xz txz zst tzst lz lzma lz4 7z rar cab arj lha z cpio jar war",
+    "package": "iso img dmg appimage deb rpm apk exe msi msix flatpak flatpakref snap pkg vhd vhdx qcow2 vdi vmdk",
+    "font": "ttf otf woff woff2 ttc pfb pfa fon bdf pcf",
+    "script": "sh bash zsh fish ksh csh ps1 psm1 bat cmd command",
+    "pdf": "pdf",
+}
+KIND_OF_SUFFIX = {suffix: kind for kind, suffixes in FILE_KINDS.items() for suffix in suffixes.split()}
+KIND_OF_MIME = {
+    "application/pdf": "pdf", "application/json": "data", "application/xml": "data", "text/csv": "spreadsheet",
+    "application/x-sh": "script", "application/x-shellscript": "script",
+}
+
+
+def looks_like_text(path):
+    """A file with no known suffix counts as text when its start has no NUL
+    byte and reads as UTF-8."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+    except OSError:
+        return False
+    if not head or b"\0" in head:
+        return False
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError as error:
+        # A multi-byte character cut off at the end of the read is fine.
+        return error.start >= len(head) - 3
+    return True
+
+
+def file_kind(name, path=None):
+    lower = name.lower()
+    # Two-part suffixes first: archive.tar.gz, a package's .pkg.tar.zst.
+    if lower.endswith((".pkg.tar.zst", ".pkg.tar.xz")):
+        return "package"
+    stem, _, suffix = lower.rpartition(".")
+    if stem and suffix in KIND_OF_SUFFIX:
+        return KIND_OF_SUFFIX[suffix]
+    if not stem and lower in ("makefile", "dockerfile", "justfile", "rakefile", "gemfile", "pkgbuild"):
+        return "code"
+    if not stem and lower.startswith(("readme", "license", "licence", "changelog", "authors", "copying")):
+        return "text"
+    import mimetypes
+    mime = mimetypes.guess_type(name)[0] or ""
+    if mime in KIND_OF_MIME:
+        return KIND_OF_MIME[mime]
+    major = mime.split("/")[0]
+    if major in ("image", "audio", "video", "font"):
+        return major
+    if major == "text":
+        return "text"
+    if any(word in mime for word in ("zip", "compressed", "archive", "tar")):
+        return "archive"
+    if not mime and path is not None and looks_like_text(path):
+        return "text"
+    return "file"
+
+
 def downloads(directory=None, limit=8):
     path = Path(directory or run("xdg-user-dir", "DOWNLOAD")).expanduser().absolute()
     def entries():
@@ -147,10 +221,13 @@ def downloads(directory=None, limit=8):
     def icon(name, directory):
         if directory:
             return "folder"
-        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        mime = mime_of(name)
+        if mime == "application/pdf":
+            return "application-pdf"
         return {"image": "image-x-generic", "video": "video-x-generic", "audio": "audio-x-generic",
-                "text": "text-x-generic"}.get(mime.split('/')[0],
-                "application-pdf" if mime == "application/pdf" else "application-x-generic")
+                "text": "text-x-generic"}.get(mime.split('/')[0], "application-x-generic")
+    def mime_of(name):
+        return mimetypes.guess_type(name)[0] or "application/octet-stream"
     # Plain text and source-like files open in the editor (nvim in a
     # terminal) rather than through their desktop entry.
     text_types = {"application/json", "application/xml", "application/x-sh", "application/x-shellscript",
@@ -166,7 +243,8 @@ def downloads(directory=None, limit=8):
         return mime.startswith("text/") or mime in text_types or Path(name).suffix.lower() in text_suffixes
     return {"uri": path.as_uri(), "items": [
         {"name": name, "uri": (path / name).as_uri(), "path": str(path / name), "directory": directory,
-         "icon": icon(name, directory), "text": text(name, directory)}
+         "icon": icon(name, directory), "mime": "" if directory else mime_of(name).replace("/", "-"),
+         "kind": "" if directory else file_kind(name, path / name), "text": text(name, directory)}
         for _, name, directory in items]}
 
 

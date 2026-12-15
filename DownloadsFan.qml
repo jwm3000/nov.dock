@@ -80,11 +80,11 @@ Item {
       readonly property real p: root.stepProgress(index)
       readonly property bool hovered: mouse.containsMouse
       readonly property string iconName: isFolder ? "folder-download" : (file.icon || "text-x-generic")
-      // The icon set draws the Downloads folder and PDFs in the theme's
-      // colors; other files, and sets without those, use the icon theme's.
+      // The icon set draws the Downloads folder and every kind of file in the
+      // theme's colors (icons/build.py); sets without those, such as
+      // Original, fall back to the icon theme's icon for the file's type.
       readonly property var iconNames: isFolder ? ["nov-dock-downloads", "folder-download", "folder"]
-        : iconName === "application-pdf" ? ["nov-dock-pdf", "application-pdf", "text-x-generic"]
-        : [iconName, "text-x-generic"]
+        : ["nov-dock-" + (file.kind || "file")].concat(file.mime ? [file.mime] : [], [iconName, "text-x-generic"])
       readonly property string iconUrl: root.dock && root.dock.appLibrary ? String(root.dock.appLibrary.iconSource(iconNames))
         : (Quickshell.iconPath(iconName, true) || Quickshell.iconPath(isFolder ? "folder" : "text-x-generic", true))
       readonly property bool thumbnail: !isFolder && String(file.icon).indexOf("image-") === 0
